@@ -120,7 +120,8 @@ function paint(){
   $('#sleep').disabled=!on
   $('#mode span').textContent=({ST:'Стерео',MONO:'Моно','DOLBY SURROUND':'Dolby Surround'})[r.mode]||modes[r.mode]||r.mode||'—'
   $('#sleep span').textContent=r.sleep==null?'—':r.sleep?r.sleep+' мин':'Выкл.'
-  const input=(on&&state.track?.src==='AirPlay' && r.input==='NET')?'AIRPLAY':r.input
+  const airplayActive=state.track?.src==='AirPlay'||/^AirPlay$/i.test(state.track?.title||'')
+  const input=(on&&airplayActive&&r.input==='NET')?'AIRPLAY':r.input
   const keys=['AIRPLAY','TV','BT','MPLAY','TUNER','GAME']
   if(input&&inputs[input]&&!keys.includes(input))keys[3]=input
   const tiles=keys.map(k=>'<button class="tile" data-key="in:'+esc(k)+'" aria-pressed="'+(k===input&&!!on)+'" '+(!on&&k!=='AIRPLAY'?'disabled':'')+'>'+icon(inputs[k][1])+'<span>'+esc(k==='SOURCE'?'Осн. зона':k==='IRADIO'?'Веб-радио':k==='FAVORITES'?'Избранное':sourceTitle(k))+'</span></button>').join('')

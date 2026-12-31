@@ -187,8 +187,9 @@ function getTrack(ip) {
       res.on('end',()=>{
         const field=xml.match(/<szLine[^>]*>([\s\S]*?)<\/szLine>/i)?.[1]||''
         const lines=Array.from(field.matchAll(/<value[^>]*>([^<]*)<\/value>/gi),m=>m[1].trim().replace(/&amp;/g,'&').replace(/&quot;/g,'"').slice(0,200))
-        const src=/airplay/i.test(lines[0])?'AirPlay':''
-        const title=lines[1]||'',artist=lines[2]||''
+        const secondLine=/^airplay$/i.test(lines[1]||'')
+        const src=/airplay/i.test(lines[0])||secondLine?'AirPlay':''
+        const title=lines[secondLine?2:1]||'',artist=lines[secondLine?3:2]||''
         resolve(title||src?{title,artist,src}:null)
       })
     })
