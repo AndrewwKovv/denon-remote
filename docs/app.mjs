@@ -696,8 +696,11 @@ if(pages){
   const options=new URLSearchParams(location.search)
   const manual=options.has('setup')||options.has('preview')
   const returned=performance.getEntriesByType('navigation')[0]?.type==='back_forward'
-  if(!manual&&!returned&&!options.has('open')&&(options.has('iphone')||previous('denon-prefer-phone')==='1')){
-    location.replace('./iphone.html'+location.hash)
+  const ios=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(/Macintosh/i.test(navigator.userAgent)&&navigator.maxTouchPoints>1)
+  const preference=previous('denon-prefer-phone')
+  if(!manual&&!returned&&!options.has('open')&&(options.has('iphone')||preference==='1'||(ios&&preference!=='mac'&&!new URLSearchParams(location.hash.slice(1)).has('mac')))){
+    const address=localAddress(previous('denon-avr'),'80')
+    location.replace('./iphone.html'+(location.hash||(address?'#avr='+address:'')))
   }else if(!manual&&!returned&&(touchPhone||macAddress()||options.has('open'))){
     const dest=macAddress()?endpoint(macAddress(),true):bonjourURL
     if(macAddress())remember('denon-local-host',macAddress())
