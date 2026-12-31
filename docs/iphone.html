@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0b0e11">
+  <title>Denon · Микшер на iPhone</title>
+  <link rel="icon" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./apple.png">
+  <link rel="stylesheet" href="./style.css?v=wifi7">
+  <style>
+    .shell{max-width:510px;width:min(93%,510px);padding-top:calc(24px + env(safe-area-inset-top))}
+    header{margin-bottom:20px}
+    .brand{margin-inline:auto}
+    .word{flex-flow:row;align-items:center;gap:12px}
+    .word strong{font-size:23px}
+    .word span{font-size:14px;border-left:1px solid #ffffff25;padding-left:12px}
+    .card{padding:21px 22px;display:grid;gap:14px;margin-bottom:14px}
+    .hero{position:relative;text-align:center;overflow:hidden;padding-top:16px;background:radial-gradient(ellipse 75% 58% at 50% 8%,#1e544e,transparent),linear-gradient(154deg,#142126,#14191e 70%)}
+    #sound{width:calc(100% + 46px);margin:-8px -23px -12px;height:110px}
+    h1{font-size:clamp(23px,6.6vw,29px);line-height:1.2;letter-spacing:-.7px;margin:0}
+    p{font-size:14px;line-height:1.5;color:#bac6ce}
+    a{color:var(--a);font-weight:680;text-underline-offset:3px}
+    .launch{text-decoration:none;min-height:54px;font-size:16px;gap:10px;margin:3px 0}
+    .setup-title{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:750;font-size:19px;letter-spacing:-.5px}
+    summary{list-style:none;cursor:pointer}
+    summary::-webkit-details-marker{display:none}
+    summary .ic{width:17px}
+    details[open]>summary>.ic{transform:rotate(180deg)}
+    ol{list-style:none;margin:0;padding:0;counter-reset:step}
+    li{counter-increment:step;display:grid;grid-template-columns:30px 1fr;gap:12px;padding:17px 0;border-bottom:1px solid var(--border)}
+    li:before{content:counter(step);display:grid;place-items:center;background:#53f1ce17;color:var(--a);border-radius:50%;height:30px;width:30px;font-weight:700}
+    li p{margin-top:5px}
+    .option{display:flex;align-items:center;gap:6px;min-height:30px;text-decoration:none}
+    .option .ic{width:16px}
+    .copy summary{font-size:14px;font-weight:620;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;color:#c6d1d6}
+    .copy button{margin:12px 0 0;width:100%}
+    .copy textarea{font-size:16px;background:var(--base);color:var(--fg);width:100%;margin-top:10px}
+    .foot{font-size:13px;text-align:center;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+    .foot a{color:var(--dim);padding:10px 0}
+    #message{margin-top:8px;color:var(--a)}
+    .mini{font-size:12px;color:#9eb0b6}
+    .address{font-variant-numeric:tabular-nums;color:#effbf9}
+    @media(max-width:365px){.card{padding-inline:16px}.word span{font-size:12px}li{gap:9px}}
+  </style>
+</head>
+<body>
+<div class="shell">
+  <header>
+    <div class="brand"><svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><path d="M3 16v8m8-15v22m9-28v34m9-26v18m8-13v8"/></svg>
+      <div class="word"><strong>Denon</strong><span>AVR-X5200W</span></div>
+    </div>
+  </header>
+  <section class="panel card hero">
+    <svg id="sound" viewBox="0 0 400 110" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <g id="lines" stroke="#57ebcc" fill="none" stroke-width=".8"></g>
+      <circle cx="200" cy="55" r="44" fill="#121e21" stroke="#5bf1d1" stroke-width="1.25"/>
+      <circle cx="200" cy="55" r="39" fill="#1b2b30" stroke="#c5fff430"/>
+      <g stroke="#62f3d2" fill="none" stroke-width="3.3"><rect x="185" y="33" width="30" height="44" rx="4"/><circle cx="200" cy="61" r="8"/><circle cx="200" cy="45" r="1.1"/></g>
+    </svg>
+    <h1>Микшер на iPhone</h1>
+    <p>Три зоны Denon по Wi-Fi<br>Mac можно выключить</p>
+    <a class="primary launch" id="run" href="scriptable:///run/DenonMixer"><svg class="ic"><use href="./icons.svg#sliders-horizontal"/></svg>Запустить микшер</a>
+    <p class="mini" id="hint">Сначала добавьте пульт в Scriptable.</p>
+  </section>
+  <details class="panel card" id="instructions" open>
+    <summary class="setup-title">Первый запуск<svg class="ic"><use href="./icons.svg#chevron-down"/></svg></summary>
+    <ol>
+      <li><div><a class="option" href="https://apps.apple.com/app/id1405459188" rel="noreferrer">Установить Scriptable<svg class="ic"><use href="./icons.svg#arrow-up-right"/></svg></a><p>Откройте приложение один раз и вернитесь в Safari.</p></div></li>
+      <li><div><a class="option" href="./DenonMixer.scriptable" download="DenonMixer.scriptable">Скачать пульт DenonMixer<svg class="ic"><use href="./icons.svg#chevron-right"/></svg></a><p>Откройте файл из загрузок Safari. Выберите Scriptable через «Поделиться» и добавьте скрипт. Сохраните имя <b>DenonMixer</b>.</p></div></li>
+      <li><div><strong>Нажмите «Запустить микшер»</strong><p>Подтвердите адрес Denon <b class="address" id="ip"></b> и разрешите доступ к локальной сети. Адрес указан в меню ресивера «Сеть → Информация».</p></div></li>
+    </ol>
+    <details class="copy">
+      <summary>Файл не открывается в Scriptable?<svg class="ic"><use href="./icons.svg#chevron-down"/></svg></summary>
+      <p>Скопируйте код, нажмите «+» в Scriptable, вставьте код и назовите скрипт <b>DenonMixer</b>. Сохраните его и вернитесь к кнопке запуска.</p>
+      <button id="copy" class="secondary" disabled>Скопировать код</button>
+      <textarea id="code" aria-label="Код пульта" readonly hidden></textarea>
+      <p id="message" role="status"></p>
+    </details>
+  </details>
+  <p class="foot"><a id="mac" href="./?setup">Пульт через Mac</a> · <a href="https://github.com/AndrewwKovv/denon-remote/tree/main/iphone" rel="noreferrer">Исходный код</a></p>
+</div>
+<script type="module" src="./iphone.mjs?v=1"></script>
+</body></html>

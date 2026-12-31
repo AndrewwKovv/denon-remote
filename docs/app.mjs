@@ -1,8 +1,29 @@
 import {inputs, modes, playable, channels, zoneNames as fallbackNames, blank, toVolume, toPercent, activeZones, isLargeRise} from './model.mjs?v=wifi4'
+const phoneAPI=window.denonDirect
 let zoneNames=[...fallbackNames]
-const originalNames=['KINOZAL','BARBEKU','BANYA']
-const nativeName=i=>state.zoneNames?.[i]?.trim()||''
-const roomCaption=i=>nativeName(i)||['MAIN ZONE','ZONE2','ZONE3'][i]
+let lastReceiver='',savedNames=['','','']
+const roomCaption=i=>['Основная зона','Зона 2','Зона 3'][i]
+function refreshZoneNames(){
+  const address=state.locked||demo?'':state.ip||''
+  const key='denon-zone-names:'+address
+  if(address!==lastReceiver){
+    lastReceiver=address
+    savedNames=['','','']
+    if(address){
+      try{
+        const cache=JSON.parse(previous(key))
+        if(Array.isArray(cache))savedNames=savedNames.map((_,i)=>typeof cache[i]==='string'?cache[i].trim().slice(0,40):'')
+      }catch{}
+    }
+  }
+  let changed=false
+  zoneNames=fallbackNames.map((fallback,i)=>{
+    const label=state.zoneNames?.[i]?.trim().slice(0,40)
+    if(address&&label&&label!==savedNames[i]){savedNames[i]=label;changed=true}
+    return label||savedNames[i]||fallback
+  })
+  if(changed)remember(key,JSON.stringify(savedNames))
+}
 let pendingVolume=null,volumeInFlight=false
 const pages=location.hostname.endsWith('.github.io') || new URLSearchParams(location.search).has('preview')
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s))
@@ -112,10 +133,7 @@ const row=(key,name,ic,tip='',active=false)=>'<button class="row '+(active?'acti
 const btn=(key,text,cl='primary')=>'<button class="'+cl+'" data-key="'+key+'">'+text+'</button>'
 let tileCache='',noticeCache=''
 function paint(){
-  zoneNames=fallbackNames.map((name,i)=>{
-    const label=nativeName(i)
-    return !label||label.toUpperCase()===originalNames[i]?name:label
-  })
+  refreshZoneNames()
   const r=room(),ok=good(), on=ok && r.power, mv=on&&r.volume!=null
   const seeking=!state.locked&&!ok&&!!state.ip&&state.linked!==undefined&&errors<2
   const status=state.locked?'locked':demo?'demo':ok?'online':state.error?'offline':'waiting'
@@ -153,12 +171,12 @@ function paint(){
 
   $('#sleep').disabled=!on
   $('#mode span').textContent=({ST:'Стерео',MONO:'Моно','DOLBY SURROUND':'Dolby Surround'})[r.mode]||modes[r.mode]||r.mode||'—'
-  $('#sleep span').textContent=r.sleep==null?'—':r.sleep?r.sleep+' мин':'Выкл.'
+  $('#sleep span').textContent=r.sleep==null?(phoneAPI?'Задать':'—'):r.sleep?r.sleep+' мин':'Выкл.'
   const airplayActive=state.track?.src==='AirPlay'||/^AirPlay$/i.test(state.track?.title||'')
   const input=(on&&airplayActive&&r.input==='NET')?'AIRPLAY':r.input
   const keys=['AIRPLAY','TV','BT','MPLAY','TUNER','GAME']
   if(input&&inputs[input]&&!keys.includes(input))keys[3]=input
-  const tiles=keys.map(k=>'<button class="tile" data-key="in:'+esc(k)+'" aria-pressed="'+(k===input&&!!on)+'" '+(!on&&k!=='AIRPLAY'?'disabled':'')+'>'+icon(inputs[k][1])+'<span>'+esc(k==='SOURCE'?'Кинотеатр':k==='IRADIO'?'Веб-радио':k==='FAVORITES'?'Избранное':sourceTitle(k))+'</span></button>').join('')
+  const tiles=keys.map(k=>'<button class="tile" data-key="in:'+esc(k)+'" aria-pressed="'+(k===input&&!!on)+'" '+(!on&&k!=='AIRPLAY'?'disabled':'')+'>'+icon(inputs[k][1])+'<span>'+esc(k==='SOURCE'?zoneNames[0]:k==='IRADIO'?'Веб-радио':k==='FAVORITES'?'Избранное':sourceTitle(k))+'</span></button>').join('')
   if(tiles!==tileCache){$('#inputs').innerHTML=tiles;tileCache=tiles}
   const track=on&&playable.includes(input)?state.track:null
   $('#title').textContent=!ok?'Denon AVR-X5200W':!on?'Зона выключена':track?.title||sourceTitle(input)
@@ -176,6 +194,7 @@ function paint(){
   if(pop==='config'&&$('#conText'))$('#conText').textContent=state.online?'Denon подключён':state.error||'Подключение…'
 }
 async function api(url,body){
+  if(phoneAPI)return phoneAPI(url,body)
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),url==='action'?12500:5000)
   try {
     const res=await fetch('/api/'+url,{...(body?{method:'POST',headers:{'Content-Type':'application/json','X-Remote':'1'},body:JSON.stringify(body)}:{}),signal:controller.signal,cache:'no-store'})
@@ -275,7 +294,7 @@ async function act(action,value,channel,confirmed=false){
   const busyTimer=setTimeout(()=>{$('#connection span').textContent='Проверяем'},450)
   try{
     state=await deliver(req)
-    if(action==='media')note('Команда отправлена')
+    if(action==='media'||(phoneAPI&&action==='sleep'))note('Команда отправлена')
   }catch(e){
     stopHold()
     pendingVolume=null
@@ -385,6 +404,8 @@ $('#mute').onclick=()=>act('mute',!room().mute)
 $('#power').onclick=()=>act('power',!room().power)
 $$('[data-media]').forEach(el=>el.onclick=()=>act('media',el.dataset.media))
 function settings(){
+  if(phoneAPI)return show('Настройки',row('config','Подключение','wifi',state.ip||'')+row('zone','Зоны прослушивания','house',zoneNames[zone])+row('airplay','Музыка по AirPlay','airplay')+
+    '<p class="hint">iPhone подключается к Denon напрямую. Синхронизация изменений с ручки или по AirPlay действует, пока микшер открыт. Общий режим выбирается на этом телефоне.</p>','settings')
   if(pages&&!demo)return show('Настройки',row('bridge','Подключить микшер','monitor')+row('airplay','Музыка по AirPlay','airplay')+row('tryDemo','Попробовать демо','audio-lines')+row('avrForm','Встроенный пульт без Mac','arrow-up-right'),'settings')
   if(pages)return show('Настройки',row('welcome','Подключить микшер','wifi')+row('zone','Зона прослушивания','house',zoneNames[zone])+row('buttons','Кнопки iPhone','volume-2')+row('demo','Сбросить демо','rotate-ccw')+'<p class="hint">Демо работает в этом браузере. Изменения не передаются на ресивер.</p>','settings')
   show('Настройки',row('config','Подключение','wifi',state.ip||'')+directLink(state.ip)+row('zone','Зона прослушивания','house',zoneNames[zone])+row('phone',state.local?'Подключить телефон':'Пульт на телефоне','smartphone')+row('buttons','Кнопки iPhone','volume-2')+
@@ -392,6 +413,11 @@ function settings(){
     '<p class="hint">Denon AVR-X5200W · 100% — максимум зоны с учётом ограничений Denon</p>','settings')
 }
 function config(){
+  if(phoneAPI)return show('Подключение','<h3>iPhone → Denon</h3><p id="conText">'+esc(state.online?'Denon подключён':state.error||'Подключение…')+'</p>'+
+    '<label for="ip">IP-адрес ресивера</label><p><input id="ip" inputmode="decimal" autocomplete="off" value="'+esc(state.ip)+'"></p>'+
+    '<label for="limit">Верхняя граница шкалы «'+esc(zoneNames[0])+'»</label><p><input id="limit" inputmode="decimal" autocomplete="off" value="'+esc(state.mainLimit||98)+'"></p>'+
+    '<p>Denon может менять предел основной зоны в зависимости от настроек. Укажите максимум абсолютной шкалы Denon, до 98. После сохранения зоны регулируются отдельно.</p>'+
+    btn('connect','Сохранить и подключиться')+'<p>Проверьте Wi-Fi и разрешите Scriptable доступ к локальной сети. Адрес Denon указан в меню «Сеть → Информация».</p>','config')
   show('Подключение','<h3>Denon AVR-X5200W</h3><p id="conText">'+esc(state.online?'Denon подключён':state.error||'Подключение…')+'</p>'+
     (state.local?'<label for="ip">IP-адрес ресивера</label><p><input id="ip" inputmode="decimal" autocomplete="off" value="'+esc(state.ip)+'"></p>'+btn('connect','Подключить'):'<p>Для смены адреса откройте настройки пульта на Mac.</p>')+
     '<p>Подключите Mac и ресивер к одной сети. На Denon откройте <b>Setup → Сеть → Информация</b> и сверьте IP-адрес. В разделе <b>Сеть → IP Контроль</b> выберите «Всегда включен».</p><p>Если нет связи, закройте другие пульты и проверьте доступ к локальной сети в настройках конфиденциальности macOS.</p>'+directLink(state.ip)+
@@ -403,16 +429,19 @@ function zones(){
     '<p>Включите «Все зоны», чтобы менять громкость сразу в трёх зонах. Для раздельной регулировки выключите «Все зоны» и выберите нужную зону. Уровни изменятся только при следующей регулировке. Питание и выбор источника остаются раздельными. Выключенные зоны не затрагиваются.</p><p>100% соответствует верхней границе шкалы каждой зоны. Ограничения ресивера сохраняются.</p>','zones')
 }
 function airplay(){
-  show('Музыка по AirPlay','<p>Пульт меняет настройки Denon. Музыку передаёт устройство, на котором она играет. Перед подключением убавьте громкость. Проверьте, что трек воспроизводится и счётчик времени движется.</p><h3>С iPhone</h3><p>Откройте Пункт управления, нажмите значок AirPlay в плеере и выберите <b>Denon AVR-X5200W</b>. Если после перезагрузки звука нет, выберите «iPhone», затем снова Denon и нажмите воспроизведение. Во время воспроизведения регулируйте громкость боковыми кнопками iPhone. Они управляют выходом iPhone, а не отдельной зоной.</p><h3>С Mac</h3><p>Откройте <b>Пункт управления → Звук</b> и выберите Denon. Если счётчик песни идёт, но звука нет, убавьте громкость в плеере, выберите динамики Mac и снова выберите Denon в этом меню.</p><p>Для звука из нескольких комнат включите нужные зоны и выберите в них «Сеть». В кинотеатре режим «Многоканальное стерео» распределяет музыку по колонкам.</p>','airplay')
+  show('Музыка по AirPlay','<p>Пульт меняет настройки Denon. Музыку передаёт устройство, на котором она играет. Перед подключением убавьте громкость. Проверьте, что трек воспроизводится и счётчик времени движется.</p><h3>С iPhone</h3><p>Откройте Пункт управления, нажмите значок AirPlay в плеере и выберите <b>Denon AVR-X5200W</b>. Если после перезагрузки звука нет, выберите «iPhone», затем снова Denon и нажмите воспроизведение. Во время воспроизведения регулируйте громкость боковыми кнопками iPhone. Они управляют выходом iPhone, а не отдельной зоной.</p><h3>С Mac</h3><p>Откройте <b>Пункт управления → Звук</b> и выберите Denon. Если счётчик песни идёт, но звука нет, убавьте громкость в плеере, выберите динамики Mac и снова выберите Denon в этом меню.</p><p>Для звука из нескольких комнат включите нужные зоны и выберите в них «Сеть». В основной зоне режим «Многоканальное стерео» распределяет музыку по колонкам.</p>','airplay')
 }
 const buttons=airplay
 async function phone(renew=false){
   pairUntil=0
   if(pages)return landing()
   if(state.homeAccess){
+    const params=new URLSearchParams({avr:state.ip||'',max:state.zones[0]?.maxVolume||98})
+    const link='https://andrewwkovv.github.io/denon-remote/iphone.html#'+params
     const href=state.homeURL||location.origin+'/'
     return show('Микшер на телефоне','<p>Откройте сайт на телефоне в домашней сети Wi-Fi. Код и QR не нужны. Для работы микшера оставьте Mac включённым.</p>'+
       '<a class="primary launch" href="https://andrewwkovv.github.io/denon-remote/" target="_blank" rel="noreferrer">Открыть сайт</a>'+
+      '<a class="row lan-link" rel="noreferrer" target="_blank" href="'+link+'">'+icon('smartphone')+'Микшер на iPhone без Mac'+icon('chevron-right')+'</a>'+
       '<p>Прямой адрес для Safari</p><p class="code">'+esc(href)+'</p><p class="hint">Все устройства в этой домашней сети могут управлять звуком. Настройки подключения доступны только с Mac.</p>'+row('buttons','Нет звука по AirPlay?','airplay'),'phone')
   }
   if(!state.local)return show('Микшер на телефоне','<p>Для быстрого доступа откройте эту страницу в Safari, нажмите «Поделиться» и выберите «На экран Домой». Если появится запрос на код, получите его в разделе «На телефон» на Mac.</p><p>Для работы веб-пульта оставьте Mac включённым, а окно пульта в Терминале открытым.</p>'+row('buttons','Кнопки iPhone','smartphone'),'phone')
@@ -457,7 +486,7 @@ async function unlock(code){
 function speakerMenu(){
   const levels=room().levels
   const lines=Object.keys(levels).map(c=>'<div class="step"><span>'+esc(channels[c]||c)+'</span><button aria-label="Тише '+esc(c)+'" data-key="channel:'+esc(c)+':-0.5">'+icon('minus')+'</button><output id="out'+esc(c)+'"></output><button aria-label="Громче '+esc(c)+'" data-key="channel:'+esc(c)+':0.5">'+icon('plus')+'</button></div>').join('')
-  show('Уровни колонок',lines?'<p>Баланс каналов. 50% — исходный уровень, 0% и 100% — крайние значения коррекции. Для отключения звука используйте кнопку «Без звука».</p>'+lines:'<p>Ресивер пока не сообщил уровни каналов для этого входа. Убедитесь, что зона «Кинотеатр» включена.</p>'+btn('speakers','Обновить'),'speakers')
+  show('Уровни колонок',lines?'<p>Баланс каналов. 50% — исходный уровень, 0% и 100% — крайние значения коррекции. Для отключения звука используйте кнопку «Без звука».</p>'+lines:'<p>Ресивер пока не сообщил уровни каналов для этого входа. Убедитесь, что основная зона включена.</p>'+btn('speakers','Обновить'),'speakers')
   syncChannels()
 }
 function syncChannels(){
@@ -470,7 +499,7 @@ function syncChannels(){
   }
 }
 function allInputs(){
-  show('Источник звука',Object.entries(inputs).filter(([id])=>zone||id!=='SOURCE').map(([id,[label,ic]])=>row('in:'+id,label,ic,'',room().input===id)).join(''),'inputs')
+  show('Источник звука',Object.entries(inputs).filter(([id])=>zone||id!=='SOURCE').map(([id,[label,ic]])=>row('in:'+id,id==='SOURCE'?'Как в зоне «'+zoneNames[0]+'»':label,ic,'',room().input===id)).join(''),'inputs')
 }
 function modeMenu(){show('Режим звука',Object.entries(zone?{ST:'Стерео',MONO:'Моно'}:modes).map(([v,n])=>row('mode:'+v,n,'audio-lines','',room().mode===v)).join('')+'<p>Доступные режимы зависят от сигнала и конфигурации колонок.</p>','modes')}
 function sleepMenu(){
@@ -537,7 +566,8 @@ document.addEventListener('click',async e=>{
    if(action==='revoke')return show('Отключить телефоны','<p>На всех телефонах потребуется заново ввести код с этого Mac. Звук на ресивере не изменится.</p>'+btn('confirm','Отключить'),'revoke')
    if(action==='confirm'){await api('revoke',{});hide();note('Доступ с телефонов отключён');return}
    if(action==='connect'){
-     const data=await api('connect',{ip:$('#ip').value.trim()})
+     const data=await api('connect',{ip:$('#ip').value.trim(),mainLimit:$('#limit')?.value.replace(',','.')})
+     if(phoneAPI&&data.online){hide();initial=true;note('Denon подключён')}
      latest++;demo=false;state=data;paint();return
    }
    if(action==='unlock')return unlock($('#pin').value.trim())
@@ -607,8 +637,9 @@ function landing(){
     '<details id="manual"><summary class="edit-ip">Ввести адрес Mac вручную</summary><input aria-label="Адрес Mac" id="macIP" autocomplete="off" placeholder="IP-адрес Mac" inputmode="decimal" enterkeyhint="go">'+
     '<p role="alert" class="warn" id="badMac" hidden>Нужен адрес Mac из окна «На телефон».</p>'+btn('openBridge','Подключиться по адресу')+'</details>'
   const receiverIP=localAddress(new URLSearchParams(location.hash.slice(1)).get('avr')||previous('denon-avr'),'80')
+  const iosLink='<a class="row lan-link" href="./iphone.html'+(receiverIP?'#avr='+receiverIP:'')+'">'+icon('smartphone')+'Микшер на iPhone без Mac'+icon('chevron-right')+'</a>'
   const fallback=receiverIP?directLink(receiverIP):'<button class="row lan-link" data-key="avrForm">'+icon('wifi')+'Встроенный пульт без Mac'+icon('chevron-right')+'</button>'
-  setup('<h2>Микшер по Wi-Fi</h2>'+enter+'<div class="fallback">'+fallback+'</div>'+
+  setup('<h2>Микшер по Wi-Fi</h2>'+enter+'<div class="fallback">'+iosLink+fallback+'</div>'+
     '<div class="setup-actions"><a class="on-mac" href="http://127.0.0.1:5213/" rel="noreferrer">'+icon('monitor')+'На этом Mac</a>'+
     '<button data-key="airplay">'+icon('airplay')+'Нет звука?</button></div>', 'Подключение')
   if(mac)$('#macDoor').onclick=()=>remember('denon-local-host',mac)
@@ -665,13 +696,16 @@ if(pages){
   const options=new URLSearchParams(location.search)
   const manual=options.has('setup')||options.has('preview')
   const returned=performance.getEntriesByType('navigation')[0]?.type==='back_forward'
-  if(!manual&&!returned&&(touchPhone||macAddress()||options.has('open'))){
+  if(!manual&&!returned&&!options.has('open')&&(options.has('iphone')||previous('denon-prefer-phone')==='1')){
+    location.replace('./iphone.html'+location.hash)
+  }else if(!manual&&!returned&&(touchPhone||macAddress()||options.has('open'))){
     const dest=macAddress()?endpoint(macAddress(),true):bonjourURL
     if(macAddress())remember('denon-local-host',macAddress())
     history.replaceState(null,'',location.pathname+'?setup'+location.hash)
     location.assign(dest)
   }
 }else{
+if(phoneAPI)$('#phone').hidden=true
 paint()
 const code=new URLSearchParams(location.hash.slice(1)).get('pair')
 if(code){

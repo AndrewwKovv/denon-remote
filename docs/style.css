@@ -343,7 +343,7 @@ body.pages #banner{margin-bottom:var(--gap);padding-block:7px}
 
 .mix,.mix button{min-width:0}
 .mix .zone-level span{white-space:nowrap;letter-spacing:-.025em}
-@media(max-width:560px){.mix{grid-template-columns:1.04fr 1.2fr .85fr .91fr}.mix .zone-level span{font-size:clamp(10px,2.95vw,12px)}}
+@media(max-width:560px){.mix{grid-template-columns:1.02fr 1fr 1.06fr .92fr}.mix .zone-level span{font-size:clamp(10px,2.95vw,12px)}}
 @media(max-width:360px){.mix{gap:2px}.mix .zone-level span{font-size:10px}}
 
 .mix .zone-level span{max-width:96%;overflow:hidden;text-overflow:ellipsis}
