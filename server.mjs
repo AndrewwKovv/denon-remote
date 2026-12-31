@@ -10,14 +10,45 @@ import qrcode from './vendor/qrcode.mjs'
 import {Receiver} from './receiver.mjs'
 
 const root=fileURLToPath(new URL('./docs/',import.meta.url))
-const port=Number(process.env.PORT||5212)
+const port=Number(process.env.PORT||5213)
 const localURL='http://127.0.0.1:'+port
 const privateIP=ip=>typeof ip==='string'&&isIPv4(ip)&&/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip)
-function lan(){
+const homeWifi=process.argv.includes('--home-wifi')&&process.env.LOCAL_ONLY!=='1'
+const localName='denon-mixer.local'
+function interfaces(){
   return Object.entries(os.networkInterfaces())
     .filter(([name])=>/^(en\d+|eth\d+|wlan\d+|wl\w+|eno\d+|enp\w+)$/.test(name))
-    .flatMap(([,rows])=>rows.filter(r=>!r.internal&&privateIP(r.address)).map(r=>r.address))
+    .flatMap(([,rows])=>rows.filter(r=>!r.internal&&privateIP(r.address)&&r.netmask))
 }
+const lan=()=>interfaces().map(r=>r.address)
+const ipv4Int=ip=>ip.split('.').reduce((n,part)=>(n<<8)|Number(part),0)
+function onSubnet(row,addr){
+  return privateIP(addr)&&((ipv4Int(row.address)^ipv4Int(addr))&ipv4Int(row.netmask))===0
+}
+function homeInterface(){
+  return interfaces().find(r=>onSubnet(r,profile.ip))
+}
+function homeClient(req){
+  if(!homeWifi)return false
+  const home=homeInterface()
+  return !!home&&home.address===req.socket.localAddress&&onSubnet(home,req.socket.remoteAddress)
+}
+// Publish a private Bonjour name instead of embedding any household address on Pages.
+let registration=null,advertised=''
+function announce(){
+  if(process.platform!=='darwin'||process.env.LOCAL_ONLY==='1'||!server.listening)return
+  const addr=homeInterface()?.address||(!homeWifi?lan()[0]:'')
+  if(registration&&advertised===addr)return
+  registration?.kill()
+  if(!addr)return
+  advertised=addr
+  const child=registration=spawn('/usr/bin/dns-sd',['-P','Denon Mixer','_http._tcp','local.',String(port),localName+'.',addr],{stdio:'ignore'})
+  const done=()=>{if(child===registration){registration=null;advertised=''}}
+  child.once('error',done)
+  child.once('exit',done)
+}
+process.on('exit',()=>registration?.kill())
+for(const signal of ['SIGINT','SIGTERM','SIGHUP'])process.once(signal,()=>process.exit(0))
 const cache=path.join(os.tmpdir(),'denon-x5200w-'+(process.getuid?.()||'local')+'-'+port)
 fs.mkdirSync(cache,{recursive:true,mode:0o700})
 const config=path.join(cache,'profile.json')
@@ -35,6 +66,28 @@ function create(){
   return r
 }
 let receiver=create(), pair=null, misses=[]
+let session=token()
+const actions=new Map()
+async function execute(body){
+  const current=await receiver.run(body)
+  if(body.action==='link'&&!testing){profile.linked=current.linked;save()}
+  return current
+}
+function once(body){
+  if(!body?.id)return execute(body)
+  if(body.session!==session||!/^[a-f0-9]{32}$/.test(body.id))throw Error('Соединение с пультом изменилось')
+  const now=Date.now()
+  for(const [key,a] of actions)if(now-a.start>30000)actions.delete(key)
+  const same=actions.get(body.id)
+  if(same){
+    if(same.data!==JSON.stringify(body))throw Error('Другая команда с таким номером')
+    return same.task.then(()=>receiver.state())
+  }
+  if(actions.size>=512)throw Error('Слишком много команд')
+  const task=execute(body)
+  actions.set(body.id,{task,data:JSON.stringify(body),start:now})
+  return task
+}
 function pairData(){
   const url=lan().map(ip=>'http://'+ip+':'+port)[0]
   if(!url) throw Error('Подключите Mac к домашней сети Wi-Fi.')
@@ -66,7 +119,9 @@ async function handle(req,res){
     res.end(Buffer.isBuffer(data)?data:JSON.stringify(data))
   }
   const fail=(error,status=400)=>reply({error},status)
-  if(!local && (!lan().some(ip=>host===ip+':'+port)||!privateIP(req.socket.remoteAddress))) return fail('Только для домашней сети',403)
+  const alias=host===localName+':'+port
+  const home=homeClient(req)
+  if(!local && (!(alias||lan().some(ip=>host===ip+':'+port))||!privateIP(req.socket.remoteAddress))) return fail('Только для домашней сети',403)
   if(req.headers.origin&&req.headers.origin!=='http://'+host) return fail('Другой сайт',403)
   const name=url==='/'?'index.html':url.slice(1)
   if(req.method==='GET' && allowed.includes(name)){
@@ -75,8 +130,9 @@ async function handle(req,res){
     return reply(fs.readFileSync(file),200,mime[name.split('.').pop()])
   }
   if(!url.startsWith('/api/')) return fail('Нет страницы',404)
-  const auth=local||(req.headers.cookie||'').split(/;\s*/).includes('denon='+profile.key)
-  if(req.method==='GET'&&url==='/api/state') return reply(auth?{local,...receiver.state(),pairUntil:local?(pair?.until||0):undefined}:{locked:true})
+  const auth=local||home||(req.headers.cookie||'').split(/;\s*/).includes('denon='+profile.key)
+  const view=current=>({local,...current,reliable:true,session,homeAccess:local?homeWifi:home,homeURL:local&&homeInterface()?'http://'+homeInterface().address+':'+port+'/':undefined,pairUntil:local?(pair?.until||0):undefined})
+  if(req.method==='GET'&&url==='/api/state') return reply(auth?view(receiver.state()):{locked:true})
   if(req.method!=='POST'||req.headers['content-type']!=='application/json'||req.headers['x-remote']!=='1') return fail('Недопустимый запрос',403)
   let data=''
   for await (const chunk of req){data+=chunk;if(data.length>1500)return fail('Слишком много данных',413)}
@@ -96,9 +152,8 @@ async function handle(req,res){
   if(!auth) return fail('Нужен код с Mac',401)
   if(url==='/api/action'){
     try {
-      const current=await receiver.run(body)
-      if(body.action==='link'&&!testing){profile.linked=current.linked;save()}
-      return reply({local,...current})
+      const current=await once(body)
+      return reply(view(current))
     } catch(e){return fail(e.message)}
   }
   if(!local) return fail('Откройте настройки на Mac',403)
@@ -109,8 +164,10 @@ async function handle(req,res){
     profile.ip=body.ip
     save()
     receiver.close()
+    session=token();actions.clear()
     receiver=create()
-    return reply({local,...receiver.state()})
+    announce()
+    return reply(view(receiver.state()))
   }
   return fail('Нет команды',404)
 }
@@ -131,6 +188,8 @@ server.on('error',e=>{
   } else console.error(e.message)
 })
 server.listen(port,process.env.LOCAL_ONLY==='1'?'127.0.0.1':'0.0.0.0',()=>{
+  announce()
+  setInterval(announce,15000).unref()
   console.log('Пульт Denon на Mac  '+localURL+'\nДля iPhone нажмите «На телефон» в пульте.\nОставьте это окно открытым. Для остановки нажмите Control + C.')
   openBrowser()
 })

@@ -1,7 +1,7 @@
 import net from 'node:net'
 import http from 'node:http'
 import {setTimeout as delay} from 'node:timers/promises'
-import {blank, inputs, modes, transport, playable, cap, maximum, toVolume, toPercent, activeZones, isLargeRise} from './docs/model.mjs'
+import {zoneNames, blank, inputs, modes, transport, playable, cap, maximum, toVolume, toPercent, activeZones, isLargeRise} from './docs/model.mjs'
 const has=(obj,key)=>typeof key==='string' && Object.hasOwn(obj,key)
 export const decode = s => Number(s.slice(0,2))+(s[2]==='5'?0.5:0)
 export const encode = v => String(Math.floor(v)).padStart(2,'0')+(v%1?'5':'')
@@ -54,6 +54,12 @@ const unavailable='Mac не видит ресивер. Проверьте дос
 export class Receiver {
   constructor(ip,port=23) {
     this.linked=false
+    this.zoneNames=['','','']
+    this.namesAt=0
+    this.lastLevels=0
+    this.revision=0
+    this.tx=null
+    this.deliveryError=''
     this.suppressUntil=0
     this.proposal=null
     this.writeGuard=new Map()
@@ -74,7 +80,7 @@ export class Receiver {
   state(){
     this.active=Date.now()
     this.tick()
-    return {ip:this.ip,linked:this.linked,proposal:this.proposal,multiMedia:true,online:this.online,error:this.error,zones:this.online?this.zones:blank(),track:this.online?this.track:null}
+    return {ip:this.ip,zoneNames:this.zoneNames,deliveryError:this.deliveryError,linked:this.linked,proposal:this.proposal,multiMedia:true,online:this.online,error:this.error,zones:this.online?this.zones:blank(),track:this.online?this.track:null}
   }
   close(){
     clearInterval(this.timer)
@@ -84,6 +90,8 @@ export class Receiver {
     clearTimeout(this.followTimer)
     this.proposal=null
     this.writeGuard.clear()
+    this.revision++
+    this.namesAt=0
     this.externalSource=null
     this.sock?.destroy()
     this.sock=null
@@ -103,8 +111,20 @@ export class Receiver {
     if(now>this.deadline) return this.drop(message)
     if(!this.online) return
     if(!this.busy&&now-this.poll>=15000) {
-      this.poll=now
+      this.poll=this.lastLevels=now
       this.send(queries).catch(()=>{})
+    }else if(!this.busy&&now-this.lastLevels>=2500&&now-this.active<45000){
+      this.lastLevels=now
+      const request=['MV?','Z2?','Z3?'].filter((_,i)=>this.zones[i].power)
+      if(request.length)this.send(request).catch(()=>{})
+    }
+    if(this.port===23&&now-this.namesAt>=90000&&now-this.active<45000){
+      this.namesAt=now
+      this.metaAt=now
+      const s=this.sock
+      zoneLabels(this.ip,()=>this.sock===s).then(labels=>{
+        if(this.sock===s)this.zoneNames=labels.map((v,i)=>v||this.zoneNames[i])
+      }).catch(()=>{})
     }
     const a=this.zones.find(r=>r.power&&playable.includes(r.input))
     if(a&&this.port===23&&now-this.active<45000){
@@ -124,7 +144,7 @@ export class Receiver {
     let buffer='',levels=null
     s.on('connect',()=>{
       if(s!==this.sock) return
-      this.poll=Date.now()
+      this.poll=this.lastLevels=Date.now()
       this.send(queries).catch(()=>{})
     })
     s.on('data',data=>{
@@ -150,8 +170,10 @@ export class Receiver {
           }
           if(oldVolume!==null && current.volume!==oldVolume){
             delete current.percent
-            const eligible=!this.busy||this.externalSource===idx
-            if(current.power&&this.linked&&eligible&&Date.now()>this.suppressUntil&&Date.now()>(this.writeGuard.get(idx)||0))this.follow(idx)
+            const own=this.tx?.get(idx)
+            const recent=this.writeGuard.get(idx)
+            const echo=own===current.volume||recent?.value===current.volume&&Date.now()<recent.until
+            if(current.power&&this.linked&&!echo&&own==null&&Date.now()>this.suppressUntil)this.follow(idx)
           }
           if(line.startsWith('CV')) {
             if(!levels) levels={}
@@ -168,11 +190,12 @@ export class Receiver {
     })
     s.on('close',()=>{if(s===this.sock) this.drop(message)})
   }
-  send(list) {
+  send(list,allow=()=>true) {
     const s=this.sock
     const op=async()=>{
       for(const cmd of list){
         if(!s||s!==this.sock||s.destroyed) throw Error(message)
+        if(!allow(cmd))continue
         s.write(cmd+'\r')
         await delay(/^(?:ZM|Z[23])ON$/.test(cmd)?1050:75)
       }
@@ -191,7 +214,7 @@ export class Receiver {
     this.followTimer=setTimeout(async()=>{
       if(!this.online||!this.linked||!this.zones[idx].power||Date.now()<this.suppressUntil)return
       if(this.busy){
-        if(this.externalSource===idx)this.follow(idx)
+        this.follow(idx)
         return
       }
       const pct=toPercent(this.zones[idx],idx)
@@ -201,13 +224,21 @@ export class Receiver {
         this.proposal=pct
         return
       }
-      try{await this.run({zone:idx,action:'percent',value:pct,skip:idx},true)}catch{}
+      try{await this.run({zone:idx,action:'percent',value:pct,skip:idx},true)}
+      catch(e){if(this.online&&this.linked&&toPercent(this.zones[idx],idx)===pct)this.deliveryError=e.message}
     },320)
   }
   async run(request,external=false){
     this.active=Date.now()
     if(!this.online) throw Error('Нет подключения к Denon')
-    if(this.busy) throw Error('Дождитесь ответа Denon')
+    const connection=this.sock
+    if(this.busy){
+      if(external)throw Error('Дождитесь ответа Denon')
+      const deadline=Date.now()+2400
+      while(this.busy&&Date.now()<deadline&&this.sock===connection)await delay(40)
+      if(!this.online||this.sock!==connection)throw Error(message)
+      if(this.busy)throw Error('Команда ещё выполняется. Проверьте уровни.')
+    }
     const {action,zone,value,channel}=request
     if(![0,1,2].includes(zone))throw Error('Выберите зону')
     if(action==='link' && typeof value==='boolean'){
@@ -225,41 +256,84 @@ export class Receiver {
     const changes=targets.filter(i=>!external||i!==request.skip).map(i=>{
       const req=action==='percent'?{zone:i,action:'volume',value:toVolume(value,this.zones[i],i),confirmed:request.confirmed===true}:{...request,zone:i}
       const cmds=command(req,this.zones)
-      return {req,cmds}
+      const r=this.zones[i]
+      return {req,cmds,before:req.action==='level'?r.levels[channel]:r[req.action],source:r.input,power:r.power,max:r.maxVolume}
     })
     const matches=({req})=>{
       const r=this.zones[req.zone]
       return (req.action==='level'?r.levels[channel]:r[req.action])===req.value
     }
     const apply=changes.filter(c=>!group||!matches(c))
-    const commands=group?[...apply.map(c=>c.cmds[0]),...apply.map(c=>c.cmds[1])]:apply[0].cmds
     clearTimeout(this.followTimer)
     const s=this.sock
+    const source=this.zones[zone].volume
+    const revision=++this.revision
+    const stillCurrent=()=>this.online&&s===this.sock&&revision===this.revision&&(!external||
+      this.linked&&this.zones[zone].power&&this.zones[zone].volume===source)
     this.busy=true
-    this.externalSource=external?zone:null
+    this.deliveryError=''
+    this.tx=new Map(apply.filter(c=>c.req.action==='volume').map(c=>[c.req.zone,c.req.value]))
     this.proposal=null
     try {
-      if(commands.length)await this.send(commands)
+      if(action==='media')await this.send(apply[0].cmds)
+      else{
+        const pending=()=>apply.filter(c=>!matches(c))
+        const observed=({req})=>req.action==='level'?this.zones[req.zone].levels[channel]:this.zones[req.zone][req.action]
+        // A different input, power state, hardware limit or fresh manual change
+        // invalidates a retry. Only repeat absolute settings, never media actions.
+        const safe=c=>{
+          const room=this.zones[c.req.zone]
+          return stillCurrent()&&!matches(c)&&observed(c)===c.before&&
+            room.power===c.power&&room.input===c.source&&
+            (c.req.action!=='volume'||room.maxVolume===c.max)
+        }
+        const readPending=async()=>{
+          const missing=pending()
+          if(!missing.length||!stillCurrent())return
+          await this.send([...new Set(missing.map(c=>c.cmds[1]))],cmd=>stillCurrent()&&missing.some(c=>c.cmds[1]===cmd&&!matches(c)))
+        }
+        const settle=async ms=>{
+          const until=Date.now()+ms
+          while(stillCurrent()&&pending().length&&Date.now()<until)await delay(40)
+        }
+        const attempts=['percent','volume','mute','sleep','level'].includes(action)?3:2
+        for(let attempt=0;attempt<attempts&&stillCurrent();attempt++){
+          const missing=pending()
+          if(!missing.length)break
+          const writes=missing.filter(safe)
+          if(!writes.length)break
+          await this.send(writes.map(c=>c.cmds[0]),cmd=>writes.some(c=>c.cmds[0]===cmd&&safe(c)))
+          await readPending()
+          await settle(action==='power'||action==='input'?700:240+attempt*180)
+          // Poll again before a retry in case the change succeeded and the event was lost.
+          if(pending().length){
+            await readPending()
+            await settle(240+attempt*140)
+          }
+        }
+        if(stillCurrent()&&pending().length){await readPending();await settle(650)}
+      }
       if(['power','input','mode'].includes(action)){
         this.poll=0
         this.track=null
         this.metaAt=0
       }
-      if(action!=='media'){
-        const deadline=Date.now()+6800
-        while(this.online&&s===this.sock&&!changes.every(matches)&&Date.now()<deadline)await delay(60)
-      }
       if(!this.online||s!==this.sock)throw Error(message)
       if(action==='percent'){
         for(const c of changes)if(matches(c))this.zones[c.req.zone].percent=value
       }
-      if(['power','volume','percent','mute','level','sleep'].includes(action)&&!changes.every(matches))throw Error('Не все уровни подтверждены. Проверьте фактические значения и ограничения Denon.')
+      if(external&&!stillCurrent())return this.state()
+      if(action!=='media'&&!changes.every(matches)){
+        const missing=changes.filter(c=>!matches(c)).map(c=>this.zoneNames[c.req.zone]||zoneNames[c.req.zone])
+        this.deliveryError='Denon не подтвердил изменение в зоне «'+missing.join('», «')+'». Показаны текущие значения.'
+        throw Error(this.deliveryError)
+      }
       return this.state()
     } finally{
       this.busy=false
-      this.externalSource=null
+      this.tx=null
       if(s===this.sock&&(action==='percent'||action==='volume')){
-        for(const c of apply)this.writeGuard.set(c.req.zone,Date.now()+240)
+        for(const c of apply)if(matches(c))this.writeGuard.set(c.req.zone,{value:c.req.value,until:Date.now()+450})
       }
     }
   }
@@ -285,4 +359,47 @@ function getTrack(ip) {
     req.on('error',()=>resolve(null))
     req.on('close',()=>resolve(null))
   })
+}
+
+const getText=(xml,tag)=>{
+  const raw=xml.match(new RegExp('<'+tag+'(?:\\s[^>]*)?>([\\s\\S]*?)</'+tag+'>','i'))?.[1]
+  return raw?.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,'$1').replace(/<[^>]*>/g,'')
+    .replace(/&(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);/gi,v=>{
+      if(!v.startsWith('&#'))return {'&lt;':'<','&gt;':'>','&amp;':'&','&apos;':"'",'&quot;':'"'}[v]||v
+      const n=v[2]==='x'?parseInt(v.slice(3),16):parseInt(v.slice(2),10)
+      return n>0&&n<=0x10ffff?String.fromCodePoint(n):''
+    }).replace(/[\x00-\x1f\x7f]/g,'').trim().slice(0,40)||''
+}
+export function readZoneName(xml,index){
+  const value=getText(xml,'zone'+(index+1))||getText(xml,'ZoneName')||getText(xml,'ZoneRename')
+  if(!value||/^(?:main(?:[ _-]?zone)?|zone[ _-]?[123]|none|error|undefined|[-*]+)$/i.test(value)||value.includes('�'))return ''
+  return value
+}
+function zoneXml(ip,path,body=''){
+  return new Promise(resolve=>{
+    const req=http.request({host:ip,port:80,path,agent:false,method:body?'POST':'GET',
+      headers:body?{'Content-Type':'text/xml; charset=utf-8','Content-Length':Buffer.byteLength(body)}:{}},res=>{
+      let xml=''
+      res.setEncoding('utf8')
+      res.on('data',s=>{xml+=s;if(xml.length>120000)req.destroy()})
+      res.on('end',()=>resolve(res.statusCode===200?xml:''))
+      res.on('error',()=>resolve(''))
+    })
+    const timer=setTimeout(()=>req.destroy(),2200)
+    req.on('error',()=>resolve(''))
+    req.on('close',()=>{clearTimeout(timer);resolve('')})
+    req.end(body)
+  })
+}
+async function zoneLabels(ip,valid){
+  const xml=await zoneXml(ip,'/goform/AppCommand.xml','<?xml version="1.0" encoding="utf-8"?><tx><cmd id="1">GetZoneName</cmd></tx>\r')
+  const labels=[0,1,2].map(i=>readZoneName(xml,i))
+  for(let i=0;i<3&&valid();i++){
+    if(labels[i])continue
+    const name=i?'Zone'+(i+1):'MainZone'
+    await delay(110)
+    const result=await zoneXml(ip,'/goform/form'+name+'_'+name+'XmlStatus.xml')
+    labels[i]=readZoneName(result,i)
+  }
+  return labels
 }

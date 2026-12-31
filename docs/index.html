@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta name="referrer" content="no-referrer">
-  <meta name="description" content="Веб-пульт Denon AVR-X5200W для управления звуком по Wi-Fi. Откройте встроенный пульт без установки или подключитесь через Mac.">
+  <meta name="description" content="Веб-пульт Denon AVR-X5200W для управления звуком по Wi-Fi. Один микшер для телефона и Mac с регулировкой громкости трёх зон.">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0e11">
@@ -12,8 +12,8 @@
   <link rel="icon" href="./icon.svg">
   <link rel="apple-touch-icon" href="./apple.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./style.css">
-  <script type="module" src="./app.mjs"></script>
+  <link rel="stylesheet" href="./style.css?v=wifi4">
+  <script type="module" src="./app.mjs?v=wifi4"></script>
 </head>
 <body>
   <div class="shell">
@@ -32,7 +32,7 @@
       <section id="volume" class="panel">
         <div class="wave" id="wave" aria-hidden="true"></div>
         <div class="room-top">
-          <button id="zone"><i data-icon="house"></i><span>Основная зона</span><i data-icon="chevron-down"></i></button>
+          <button id="zone"><i data-icon="house"></i><span>Кинотеатр</span><i data-icon="chevron-down"></i></button>
           <button id="power" class="round" aria-label="Питание зоны"><i data-icon="power"></i></button>
         </div>
         <div class="dial-pad">
@@ -48,6 +48,7 @@
             </svg>
             <div class="knob">
               <div class="face">
+                <div class="dial-sign"><i data-icon="wifi"></i><strong>Микшер</strong></div>
                 <div id="volume-name">Громкость</div>
                 <div id="amount">−−</div>
                 <div id="unit">%</div>
@@ -63,18 +64,19 @@
         </div>
         <div class="mix">
           <button id="linked" aria-label="Все зоны" aria-pressed="false"><i class="toggle" aria-hidden="true"></i><span>Все зоны</span></button>
-          <button class="zone-level" data-key="z:0"><span>Основная</span><b>—</b></button>
-          <button class="zone-level" data-key="z:1"><span>Зона 2</span><b>—</b></button>
-          <button class="zone-level" data-key="z:2"><span>Зона 3</span><b>—</b></button>
+          <button class="zone-level" data-key="z:0"><span>Кинотеатр</span><b>—</b></button>
+          <button class="zone-level" data-key="z:1"><span>BBQ</span><b>—</b></button>
+          <button class="zone-level" data-key="z:2"><span>Баня</span><b>—</b></button>
         </div>
       </section>
       <div class="side">
         <section class="panel sources">
+          <button hidden id="silentHelp" data-key="airplay"><i data-icon="airplay"></i>Нет звука по AirPlay?<i data-icon="chevron-right"></i></button>
           <div class="section-title"><h2>Источник</h2><button id="all">Все<i data-icon="chevron-right"></i></button></div>
           <div id="inputs"></div>
         </section>
         <section class="panel options">
-          <button id="quickZone" hidden class="line"><i data-icon="speaker"></i><strong>Зоны</strong><span>Зона 2</span><i data-icon="chevron-right"></i></button>
+          <button id="quickZone" hidden class="line"><i data-icon="speaker"></i><strong>Зоны</strong><span>BBQ</span><i data-icon="chevron-right"></i></button>
           <button id="iphoneKeys" hidden class="line"><i data-icon="volume-2"></i><strong>Кнопки iPhone</strong><span>AirPlay</span><i data-icon="chevron-right"></i></button>
           <button id="mode" class="line"><i data-icon="audio-lines"></i><strong>Режим звука</strong><span>—</span><i data-icon="chevron-right"></i></button>
           <button id="speakers" class="line"><i data-icon="sliders-horizontal"></i><strong>Уровни колонок</strong><span></span><i data-icon="chevron-right"></i></button>
@@ -89,7 +91,7 @@
           <button aria-label="Пауза" data-media="pause"><i data-icon="pause"></i></button>
           <button aria-label="Следующий трек" data-media="next"><i data-icon="skip-forward"></i></button>
         </div>
-        <button hidden id="jumpZone"><i data-icon="speaker"></i><span>Основная зона</span><i data-icon="chevron-down"></i></button>
+        <button hidden id="jumpZone"><i data-icon="speaker"></i><span>Кинотеатр</span><i data-icon="chevron-down"></i></button>
         <button id="buttons"><i data-icon="smartphone"></i>Кнопки iPhone<i data-icon="chevron-right"></i></button>
       </section>
     </main>
