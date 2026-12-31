@@ -62,6 +62,7 @@ function updateMix(){
   $('#linked').disabled=!good()||state.linked===undefined
   $$('.zone-level').forEach((el,i)=>{
     const r=state.zones[i]
+    el.disabled=!good()
     el.querySelector('b').textContent=levelLabel(r,i)
     el.setAttribute('aria-pressed',i===zone)
     el.setAttribute('aria-label',zoneNames[i]+' · '+levelLabel(r,i))
@@ -100,13 +101,15 @@ const btn=(key,text,cl='primary')=>'<button class="'+cl+'" data-key="'+key+'">'+
 let tileCache='',noticeCache=''
 function paint(){
   const r=room(),ok=good(), on=ok && r.power, mv=on&&r.volume!=null
+  const seeking=!state.locked&&!ok&&!!state.ip&&state.linked!==undefined&&errors<2
   const status=state.locked?'locked':demo?'demo':ok?'online':state.error?'offline':'waiting'
   if(status!==document.body.dataset.status){
     document.body.dataset.status=status
     $('#connection').innerHTML=icon(status==='demo'?'audio-lines':status==='offline'?'wifi-off':'wifi')+'<span>'+statusText[status]+'</span>'
   }
   const proposal=state.proposal!=null&&state.linked&&state.online&&!demo
-  const msg=proposal?'<span>В другой зоне громкость заметно выше. Выставить '+state.proposal+'% во всех зонах?</span><button data-key="match">Проверить</button>':pages?'<span><strong>Демо · </strong>Управление без ресивера</span><button data-key="welcome">Подключить Denon</button>':demo?'<span><strong>Демо</strong> · Без связи с ресивером</span><button data-key="real">Выйти</button>':state.error&&!ok?
+  const msg=proposal?'<span>В другой зоне громкость заметно выше. Выставить '+state.proposal+'% во всех зонах?</span><button data-key="match">Проверить</button>':pages?'<span><strong>Демо · </strong>Управление без ресивера</span><button data-key="welcome">Подключить Denon</button>':demo?'<span><strong>Демо</strong> · Без связи с ресивером</span><button data-key="real">Выйти</button>':seeking?
+    '<span>Ищем Denon в домашней сети. Пульт подключится автоматически.</span><button data-key="config">Настроить</button>':state.error&&!ok?
     '<span>'+esc(state.error)+'</span><button data-key="config">Настроить</button>':''
   if(msg!==noticeCache){$('#banner').innerHTML=msg;$('#banner').hidden=!msg;noticeCache=msg}
   $('#zone span').textContent=zoneNames[zone]
@@ -176,6 +179,10 @@ async function poll(){
     errors=0
     if(data.locked){state={locked:true,zones:blank()};if(pop!=='lock')lock()}
     else {
+      if(!data.online){
+        initial=true
+        if(state.ip===data.ip&&!data.error&&state.error)data.error=state.error
+      }
       state=data
       if(pop==='lock')hide()
       if(initial&&state.online&&!drag&&state.zones.every(r=>r.power!=null)){
@@ -351,7 +358,7 @@ function settings(){
 function config(){
   show('Подключение','<h3>Denon AVR-X5200W</h3><p id="conText">'+esc(state.online?'Denon подключён':state.error||'Подключение…')+'</p>'+
     (state.local?'<label for="ip">IP-адрес ресивера</label><p><input id="ip" inputmode="decimal" autocomplete="off" value="'+esc(state.ip)+'"></p>'+btn('connect','Подключить'):'<p>Для смены адреса откройте настройки пульта на Mac.</p>')+
-    '<p>Подключите Mac и ресивер к одной сети. На Denon откройте <b>Setup → Сеть → Информация</b> и сверьте IP-адрес. В разделе <b>Сеть → IP Контроль</b> выберите «Всегда включен».</p><p>Если нет связи, закройте другие пульты и проверьте доступ к локальной сети в настройках конфиденциальности macOS.</p>'+
+    '<p>Подключите Mac и ресивер к одной сети. На Denon откройте <b>Setup → Сеть → Информация</b> и сверьте IP-адрес. В разделе <b>Сеть → IP Контроль</b> выберите «Всегда включен».</p><p>Если нет связи, закройте другие пульты и проверьте доступ к локальной сети в настройках конфиденциальности macOS.</p>'+directLink(state.ip)+
     btn(demo?'real':'demo',demo?'Выйти из демо':'Попробовать без ресивера','secondary'),'config')
 }
 function zones(){
@@ -474,7 +481,7 @@ document.addEventListener('click',async e=>{
      latest++;demo=false;state=data;paint();return
    }
    if(action==='unlock')return unlock($('#pin').value.trim())
-   if(action==='z'){if(waiting)return;initial=false;zone=Number(value);hide();paint();return}
+   if(action==='z'){if(waiting||!good())return;initial=false;zone=Number(value);hide();paint();return}
    if(action==='channel')return act('level',room().levels[value]+Number(delta)*(zone?2:1),value)
    if(action==='in'&&value==='AIRPLAY')return airplay()
    if(!good())return config()

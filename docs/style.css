@@ -323,6 +323,8 @@ body.pages #banner{margin-bottom:var(--gap);padding-block:7px}
 #amount{display:flex;justify-content:center;align-items:baseline;line-height:1.17}
 #amount:after{content:'%';font-size:.41em;letter-spacing:-.04em;color:var(--a);margin-left:.15em}
 #unit{display:none}
+#dial[aria-disabled=true] #amount:after{content:none}
+#toast{pointer-events:none}
 #volume-name{margin:0 0 1.8cqw}
 #volume .face{padding-top:2%}
 #amount{margin:0 0 2cqw}

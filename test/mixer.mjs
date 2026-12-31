@@ -22,7 +22,7 @@ for(let i=0;i<3;i++){
 assert.throws(()=>command({zone:1,action:'volume',value:75,confirmed:true},rooms))
 console.log('PASS 0–100%, independent receiver maxima, round trips')
 
-let peer
+let peer, zone3Power='Z3ON'
 const log=[]
 const values=['45','35','49']
 const reply={'ZM?':'ZMON','MU?':'MUOFF','Z2MU?':'Z2MUOFF','Z3MU?':'Z3MUOFF'}
@@ -37,7 +37,8 @@ const tel=net.createServer(c=>{
     for(const l of lines){
       if(l==='MV?'){c.write('MV'+values[0]+'\rMVMAX 90\r');continue}
       if(l==='Z2?'){c.write('Z2ON\rZ2'+values[1]+'\rZ2MAX 70\r');continue}
-      if(l==='Z3?'){c.write('Z3ON\rZ3'+values[2]+'\r');continue}
+      if(l==='Z3ON'||l==='Z3OFF')zone3Power=l
+      if(l==='Z3?'){c.write(zone3Power+'\rZ3'+values[2]+'\r');continue}
       if(reply[l])c.write(reply[l]+'\r')
       if(l.endsWith('?'))continue
       log.push(l)
@@ -95,5 +96,15 @@ try{
   assert.deepEqual(values,['855','21','20'])
   await r.run({zone:2,action:'percent',value:30})
   assert.deepEqual(values,['855','21','29'])
+  // Power stays independent of group volume. The inactive zone keeps its stored level.
+  await r.run({zone:0,action:'link',value:true})
+  await r.run({zone:2,action:'power',value:false})
+  assert.equal(r.zones[2].power,false)
+  const before=log.length
+  await r.run({zone:1,action:'percent',value:15})
+  assert.deepEqual(values,['135','11','29'])
+  assert(!log.slice(before).some(l=>l.startsWith('Z3')))
+  assert.equal(r.zones[2].power,false)
+  console.log('PASS inactive zone retains volume and power')
   console.log('PASS all three zones, safe start, external changes, no echo, unlink, mute, large rises')
 } finally {r.close();tel.close()}
