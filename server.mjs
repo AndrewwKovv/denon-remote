@@ -10,7 +10,7 @@ import qrcode from './vendor/qrcode.mjs'
 import {Receiver} from './receiver.mjs'
 
 const root=fileURLToPath(new URL('./docs/',import.meta.url))
-const port=Number(process.env.PORT||5210)
+const port=Number(process.env.PORT||5212)
 const localURL='http://127.0.0.1:'+port
 const privateIP=ip=>typeof ip==='string'&&isIPv4(ip)&&/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip)
 function lan(){
@@ -29,7 +29,11 @@ if(!profile.key) profile.key=token()
 function save(){fs.writeFileSync(config,JSON.stringify(profile),{mode:0o600})}
 save()
 const testing=process.env.MOCK_PORT && process.env.LOCAL_ONLY==='1'
-function create(){return testing?new Receiver('127.0.0.1',Number(process.env.MOCK_PORT)):new Receiver(profile.ip)}
+function create(){
+  const r=testing?new Receiver('127.0.0.1',Number(process.env.MOCK_PORT)):new Receiver(profile.ip)
+  r.link(!testing && profile.linked!==false)
+  return r
+}
 let receiver=create(), pair=null, misses=[]
 function pairData(){
   const url=lan().map(ip=>'http://'+ip+':'+port)[0]
@@ -91,7 +95,11 @@ async function handle(req,res){
   }
   if(!auth) return fail('Нужен код с Mac',401)
   if(url==='/api/action'){
-    try {return reply({local,...await receiver.run(body)})} catch(e){return fail(e.message)}
+    try {
+      const current=await receiver.run(body)
+      if(body.action==='link'&&!testing){profile.linked=current.linked;save()}
+      return reply({local,...current})
+    } catch(e){return fail(e.message)}
   }
   if(!local) return fail('Откройте настройки на Mac',403)
   if(url==='/api/pair'){ if(body?.renew)pair=null;return reply(pairData()) }

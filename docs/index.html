@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta name="referrer" content="no-referrer">
-  <meta name="description" content="Веб-пульт Denon AVR-X5200W для управления звуком по Wi-Fi. Попробуйте громкость, источники и три зоны в деморежиме.">
+  <meta name="description" content="Веб-пульт Denon AVR-X5200W для управления звуком по Wi-Fi. Откройте встроенный пульт без установки или подключитесь через Mac.">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0e11">
@@ -36,7 +36,7 @@
           <button id="power" class="round" aria-label="Питание зоны"><i data-icon="power"></i></button>
         </div>
         <div class="dial-pad">
-          <div class="dial" id="dial" role="slider" aria-label="Громкость в децибелах" tabindex="0" aria-valuemin="-80" aria-valuemax="-10">
+          <div class="dial" id="dial" role="slider" aria-label="Громкость в процентах" tabindex="0" aria-valuemin="0" aria-valuemax="100">
             <svg id="scale" viewBox="0 0 360 360" aria-hidden="true">
               <defs>
                 <linearGradient id="arcColor" x1="0%" y1="100%" x2="90%" y2="0%"><stop stop-color="#22b7aa"/><stop offset=".58" stop-color="#51f8d4"/><stop offset="1" stop-color="#a1fff1"/></linearGradient>
@@ -50,16 +50,22 @@
               <div class="face">
                 <div id="volume-name">Громкость</div>
                 <div id="amount">−−</div>
-                <div id="unit">дБ</div>
+                <div id="unit">%</div>
               </div>
             </div>
-            <div class="ends"><span>−∞</span><span id="max">−10</span></div>
+            <div class="ends"><span>0%</span><span id="max">100%</span></div>
           </div>
         </div>
         <div class="volume-controls">
           <button id="down" aria-label="Тише"><i data-icon="minus"></i></button>
           <button id="mute"><i data-icon="volume-x"></i><span>Без звука</span></button>
           <button id="up" aria-label="Громче"><i data-icon="plus"></i></button>
+        </div>
+        <div class="mix">
+          <button id="linked" aria-label="Все зоны" aria-pressed="false"><i class="toggle" aria-hidden="true"></i><span>Все зоны</span></button>
+          <button class="zone-level" data-key="z:0"><span>Основная</span><b>—</b></button>
+          <button class="zone-level" data-key="z:1"><span>Зона 2</span><b>—</b></button>
+          <button class="zone-level" data-key="z:2"><span>Зона 3</span><b>—</b></button>
         </div>
       </section>
       <div class="side">
