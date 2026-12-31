@@ -92,7 +92,6 @@ export class Receiver {
     this.writeGuard.clear()
     this.revision++
     this.namesAt=0
-    this.externalSource=null
     this.sock?.destroy()
     this.sock=null
     this.zones=blank()
@@ -371,7 +370,7 @@ const getText=(xml,tag)=>{
     }).replace(/[\x00-\x1f\x7f]/g,'').trim().slice(0,40)||''
 }
 export function readZoneName(xml,index){
-  const value=getText(xml,'zone'+(index+1))||getText(xml,'ZoneName')||getText(xml,'ZoneRename')
+  const value=getText(xml,'zone'+(index+1))||getText(xml,'ZoneName')||getText(xml,'ZoneRename')||getText(xml,'Zone')
   if(!value||/^(?:main(?:[ _-]?zone)?|zone[ _-]?[123]|none|error|undefined|[-*]+)$/i.test(value)||value.includes('�'))return ''
   return value
 }
@@ -392,14 +391,17 @@ function zoneXml(ip,path,body=''){
   })
 }
 async function zoneLabels(ip,valid){
-  const xml=await zoneXml(ip,'/goform/AppCommand.xml','<?xml version="1.0" encoding="utf-8"?><tx><cmd id="1">GetZoneName</cmd></tx>\r')
-  const labels=[0,1,2].map(i=>readZoneName(xml,i))
+  const labels=['','','']
+  // This AVR exposes the names under item/Zone/value in three status documents.
   for(let i=0;i<3&&valid();i++){
-    if(labels[i])continue
     const name=i?'Zone'+(i+1):'MainZone'
-    await delay(110)
+    await delay(240)
     const result=await zoneXml(ip,'/goform/form'+name+'_'+name+'XmlStatus.xml')
     labels[i]=readZoneName(result,i)
+  }
+  if(valid()&&labels.some(name=>!name)){
+    const xml=await zoneXml(ip,'/goform/AppCommand.xml','<?xml version="1.0" encoding="utf-8"?><tx><cmd id="1">GetZoneName</cmd></tx>\r')
+    for(let i=0;i<3;i++)if(!labels[i])labels[i]=readZoneName(xml,i)
   }
   return labels
 }

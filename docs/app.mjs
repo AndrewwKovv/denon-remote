@@ -1,5 +1,8 @@
 import {inputs, modes, playable, channels, zoneNames as fallbackNames, blank, toVolume, toPercent, activeZones, isLargeRise} from './model.mjs?v=wifi4'
 let zoneNames=[...fallbackNames]
+const originalNames=['KINOZAL','BARBEKU','BANYA']
+const nativeName=i=>state.zoneNames?.[i]?.trim()||''
+const roomCaption=i=>nativeName(i)||['MAIN ZONE','ZONE2','ZONE3'][i]
 let pendingVolume=null,volumeInFlight=false
 const pages=location.hostname.endsWith('.github.io') || new URLSearchParams(location.search).has('preview')
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s))
@@ -73,6 +76,11 @@ function updateMix(){
     if(pop==='zones'){
       const label=$('#zone-label'+i)
       if(label)label.textContent=levelLabel(r,i)
+      const title=$('#room-name'+i)
+      if(title){
+        title.firstChild.nodeValue=zoneNames[i]
+        title.lastElementChild.textContent=roomCaption(i)
+      }
     }
   })
 }
@@ -104,7 +112,10 @@ const row=(key,name,ic,tip='',active=false)=>'<button class="row '+(active?'acti
 const btn=(key,text,cl='primary')=>'<button class="'+cl+'" data-key="'+key+'">'+text+'</button>'
 let tileCache='',noticeCache=''
 function paint(){
-  zoneNames=fallbackNames.map((name,i)=>state.zoneNames?.[i]||name)
+  zoneNames=fallbackNames.map((name,i)=>{
+    const label=nativeName(i)
+    return !label||label.toUpperCase()===originalNames[i]?name:label
+  })
   const r=room(),ok=good(), on=ok && r.power, mv=on&&r.volume!=null
   const seeking=!state.locked&&!ok&&!!state.ip&&state.linked!==undefined&&errors<2
   const status=state.locked?'locked':demo?'demo':ok?'online':state.error?'offline':'waiting'
@@ -115,7 +126,7 @@ function paint(){
   const proposal=state.proposal!=null&&state.linked&&state.online&&!demo
   const msg=ok&&!demo&&state.deliveryError&&!proposal?'<span>'+esc(state.deliveryError)+'</span><button data-key="zone">Уровни</button>':proposal?'<span>В другой зоне громкость заметно выше. Выставить '+state.proposal+'% во всех зонах?</span><button data-key="match">Проверить</button>':pages?'<span><strong>Демо · </strong>Управление без ресивера</span><button data-key="welcome">Подключить микшер</button>':demo?'<span><strong>Демо</strong> · Без связи с ресивером</span><button data-key="real">Выйти</button>':seeking?
     '<span>Ищем Denon в домашней сети. Пульт подключится автоматически.</span><button data-key="config">Настроить</button>':state.error&&!ok?
-    '<span>'+esc(state.error)+'</span><button data-key="config">Настроить</button>':''
+    '<span>'+esc(state.error)+'</span>'+(errors>=2&&localAddress(state.ip,'80')?'<a rel="noreferrer" href="'+endpoint(localAddress(state.ip,'80'),false)+'">Пульт без Mac</a>':'<button data-key="config">Настроить</button>'):''
   if(msg!==noticeCache){$('#banner').innerHTML=msg;$('#banner').hidden=!msg;noticeCache=msg}
   $('#zone span').textContent=zoneNames[zone]
   $('#power').disabled=!ok || r.power==null
@@ -374,7 +385,7 @@ $('#mute').onclick=()=>act('mute',!room().mute)
 $('#power').onclick=()=>act('power',!room().power)
 $$('[data-media]').forEach(el=>el.onclick=()=>act('media',el.dataset.media))
 function settings(){
-  if(pages&&!demo)return show('Настройки',row('bridge','Подключить микшер','monitor')+row('airplay','Музыка по AirPlay','airplay')+row('tryDemo','Попробовать демо','audio-lines')+row('avrForm','Старая страница Denon','arrow-up-right'),'settings')
+  if(pages&&!demo)return show('Настройки',row('bridge','Подключить микшер','monitor')+row('airplay','Музыка по AirPlay','airplay')+row('tryDemo','Попробовать демо','audio-lines')+row('avrForm','Встроенный пульт без Mac','arrow-up-right'),'settings')
   if(pages)return show('Настройки',row('welcome','Подключить микшер','wifi')+row('zone','Зона прослушивания','house',zoneNames[zone])+row('buttons','Кнопки iPhone','volume-2')+row('demo','Сбросить демо','rotate-ccw')+'<p class="hint">Демо работает в этом браузере. Изменения не передаются на ресивер.</p>','settings')
   show('Настройки',row('config','Подключение','wifi',state.ip||'')+directLink(state.ip)+row('zone','Зона прослушивания','house',zoneNames[zone])+row('phone',state.local?'Подключить телефон':'Пульт на телефоне','smartphone')+row('buttons','Кнопки iPhone','volume-2')+
     (state.local&&!state.homeAccess?row('revoke','Отключить телефоны','log-out'):'')+row(demo?'real':'demo',demo?'Выйти из демо':'Попробовать демо','audio-lines')+
@@ -387,7 +398,7 @@ function config(){
     btn(demo?'real':'demo',demo?'Выйти из демо':'Попробовать без ресивера','secondary'),'config')
 }
 function zones(){
-  const items=zoneNames.map((name,i)=>'<button class="row '+(zone===i?'active':'')+'" data-key="z:'+i+'">'+icon(i?'speaker':'house')+esc(name)+'<span id="zone-label'+i+'">'+levelLabel(state.zones[i],i)+'</span>'+icon(zone===i?'check':'chevron-right')+'</button>').join('')
+  const items=zoneNames.map((name,i)=>'<button class="row '+(zone===i?'active':'')+'" data-key="z:'+i+'">'+icon(i?'speaker':'house')+'<b class="room-name" id="room-name'+i+'">'+esc(name)+'<small>'+esc(roomCaption(i))+'</small></b><span id="zone-label'+i+'">'+levelLabel(state.zones[i],i)+'</span>'+icon(zone===i?'check':'chevron-right')+'</button>').join('')
   show('Зоны прослушивания',items+row('linkZones','Все зоны','link-2',state.linked?'Вкл.':'Выкл.',!!state.linked)+
     '<p>Включите «Все зоны», чтобы менять громкость сразу в трёх зонах. Для раздельной регулировки выключите «Все зоны» и выберите нужную зону. Уровни изменятся только при следующей регулировке. Питание и выбор источника остаются раздельными. Выключенные зоны не затрагиваются.</p><p>100% соответствует верхней границе шкалы каждой зоны. Ограничения ресивера сохраняются.</p>','zones')
 }
@@ -557,7 +568,7 @@ function endpoint(ip,mac){
 }
 function directLink(ip){
   const addr=localAddress(ip,'80')
-  return addr?'<a class="row lan-link" href="'+endpoint(addr,false)+'" rel="noreferrer">'+icon('wifi')+'Старая страница Denon<span>'+addr+'</span>'+icon('arrow-up-right')+'</a>':''
+  return addr?'<a class="row lan-link" href="'+endpoint(addr,false)+'" rel="noreferrer">'+icon('wifi')+'Пульт Denon без Mac<span>'+addr+'</span>'+icon('arrow-up-right')+'</a>':''
 }
 function leaveSetup(){
   $('#welcome')?.remove()
@@ -591,11 +602,13 @@ function landing(){
   const enter=mac?'<p>Подключитесь к той же сети Wi-Fi, что и Mac. Микшер откроется через компьютер.</p>'+
     '<a id="macDoor" class="primary launch" rel="noreferrer" href="'+endpoint(mac,true)+'">Открыть микшер'+icon('chevron-right')+'</a>'+
     '<button class="edit-ip" data-key="editMac">Изменить адрес Mac · '+mac+'</button>':
-    '<p>Подключитесь к домашнему Wi-Fi и откройте микшер. Если автоматический вход недоступен, введите адрес из окна «На телефон» на Mac.</p>'+
+    '<p>Подключитесь к домашнему Wi-Fi. Для работы микшера оставьте Mac включённым и откройте на нём пульт.</p>'+
     '<a id="localDoor" class="primary launch" rel="noreferrer" href="'+bonjourURL+'">Открыть микшер'+icon('chevron-right')+'</a>'+
     '<details id="manual"><summary class="edit-ip">Ввести адрес Mac вручную</summary><input aria-label="Адрес Mac" id="macIP" autocomplete="off" placeholder="IP-адрес Mac" inputmode="decimal" enterkeyhint="go">'+
     '<p role="alert" class="warn" id="badMac" hidden>Нужен адрес Mac из окна «На телефон».</p>'+btn('openBridge','Подключиться по адресу')+'</details>'
-  setup('<h2>Микшер по Wi-Fi</h2>'+enter+
+  const receiverIP=localAddress(new URLSearchParams(location.hash.slice(1)).get('avr')||previous('denon-avr'),'80')
+  const fallback=receiverIP?directLink(receiverIP):'<button class="row lan-link" data-key="avrForm">'+icon('wifi')+'Встроенный пульт без Mac'+icon('chevron-right')+'</button>'
+  setup('<h2>Микшер по Wi-Fi</h2>'+enter+'<div class="fallback">'+fallback+'</div>'+
     '<div class="setup-actions"><a class="on-mac" href="http://127.0.0.1:5213/" rel="noreferrer">'+icon('monitor')+'На этом Mac</a>'+
     '<button data-key="airplay">'+icon('airplay')+'Нет звука?</button></div>', 'Подключение')
   if(mac)$('#macDoor').onclick=()=>remember('denon-local-host',mac)
@@ -604,7 +617,7 @@ function landing(){
 function avrForm(){
   const url=new URLSearchParams(location.hash.slice(1))
   const avr=localAddress(url.get('avr')||previous('denon-avr'),'80')
-  show('Старая страница Denon','<p>Здесь откроется старый интерфейс без общего микшера. На ресивере откройте <b>Setup → Сеть → Информация</b>. Введите IP-адрес Denon. В браузере откроется встроенный пульт ресивера.</p><label for="avrIP">IP-адрес Denon</label><input id="avrIP" inputmode="decimal" autocomplete="off" placeholder="Адрес из меню «Сеть»" value="'+avr+'"><p id="badAvr" class="warn" hidden>Проверьте адрес. Нужен локальный IPv4-адрес ресивера.</p>'+btn('openAVR','Открыть пульт Denon')+'<p>Адрес запомнит только этот браузер. Если страница не открывается, проверьте доступ браузера к локальной сети и настройку «IP Контроль» на Denon.</p>','avr')
+  show('Пульт Denon без Mac','<p>Встроенный пульт работает в домашней сети даже при выключенном Mac. В нём нет общего регулятора трёх зон. На ресивере откройте <b>Setup → Сеть → Информация</b>. Введите IP-адрес Denon. В браузере откроется встроенный пульт ресивера.</p><label for="avrIP">IP-адрес Denon</label><input id="avrIP" inputmode="decimal" autocomplete="off" placeholder="Адрес из меню «Сеть»" value="'+avr+'"><p id="badAvr" class="warn" hidden>Проверьте адрес. Нужен локальный IPv4-адрес ресивера.</p>'+btn('openAVR','Открыть пульт Denon')+'<p>Адрес запомнит только этот браузер. Если страница не открывается, проверьте доступ браузера к локальной сети и настройку «IP Контроль» на Denon.</p>','avr')
 }
 function enterAVR(){
   const ip=localAddress($('#avrIP').value,'80')

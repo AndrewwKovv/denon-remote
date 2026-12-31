@@ -351,3 +351,11 @@ body.pages #banner{margin-bottom:var(--gap);padding-block:7px}
 #manual summary{cursor:pointer;line-height:35px;text-align:center}
 #manual input{margin-top:7px}
 @media(any-pointer:coarse){.setup-actions .on-mac{display:none}.setup-actions{justify-content:center}}
+
+.room-name{display:flex;flex-direction:column;min-width:0;font:inherit;overflow-wrap:anywhere}
+.room-name small{font-size:11px;font-weight:550;color:var(--dim);margin-top:2px;letter-spacing:.04em}
+#welcome .fallback{margin-top:12px;border-top:1px solid var(--border)}
+#welcome .fallback .row{width:100%;gap:9px;justify-content:flex-start;font-size:14px;text-align:left;min-height:48px}
+#welcome .fallback .ic:first-child,#banner a{color:var(--a)}
+#welcome .fallback+.setup-actions{margin-top:0}
+#banner a{flex-shrink:0;max-width:38%;text-align:center;text-decoration:none}

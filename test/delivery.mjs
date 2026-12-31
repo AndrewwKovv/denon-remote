@@ -7,6 +7,7 @@ const sample='<rx><cmd><zone1>MAIN ZONE</zone1><zone2>BBQ &amp; Patio</zone2><zo
 assert.deepEqual([0,1,2].map(i=>readZoneName(sample,i)),['','BBQ & Patio','Баня'])
 assert.equal(readZoneName('<ZoneName><value>Кинотеатр</value></ZoneName>',0),'Кинотеатр')
 assert.equal(readZoneName('<ZoneName><value>ZONE 3</value></ZoneName>',2),'')
+assert.equal(readZoneName('<item><Zone><value>BANYA </value></Zone><Power><value>OFF</value></Power></item>',2),'BANYA')
 const log=[],vol=['32','32','32'],prefix=['MV','Z2','Z3']
 let mode='drop'
 const avr=net.createServer(c=>{
