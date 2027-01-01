@@ -1,6 +1,6 @@
 // Variables used by Scriptable.
 // icon-color: teal; icon-glyph: volume-up;
-// DenonMixer, AVR-X5200W. The mixer is bundled below. No code is downloaded at runtime.
+// DenonMixer2, AVR-X5200W. The mixer is bundled below. No code is downloaded at runtime.
 const fileManager=FileManager.local()
 const prefsPath=fileManager.joinPath(fileManager.documentsDirectory(),'DenonMixer-settings.json')
 function privateAddress(s){
@@ -26,6 +26,7 @@ async function configure(){
   dialog.addAction('Подключить')
   dialog.addCancelAction('Отмена')
   if(await dialog.presentAlert()<0)return false
+  await pauseNative(400)
   return saveSettings({ip:dialog.textFieldValue(0).trim(),linked:false,mainLimit:validLimit(Number(p.max))?Number(p.max):98})
 }
 async function handleMessage(msg){
@@ -46,13 +47,29 @@ async function handleMessage(msg){
   if(!request.response||request.response.statusCode!==200)throw Error('Проверьте связь с ресивером')
   return msg.command?true:result
 }
+__DIRECT_CORE__
+__NATIVE_TABLE__
+
+async function checkBeforeDisplay(task){
+  let timer
+  try{
+    return await Promise.race([task,new Promise((_,reject)=>{
+      timer=Timer.schedule(5000,false,()=>reject(Error('Круговой микшер не загрузился за 5 секунд.')))
+    })])
+  }finally{if(timer)timer.invalidate()}
+}
 async function openMixer(){
   const view=new WebView()
   const html=__MIXER_HTML__
-  await view.loadHTML(html.replace('__LOCAL_SETTINGS__',()=>JSON.stringify({ip:prefs.ip,linked:prefs.linked===true,mainLimit:prefs.mainLimit})))
-  view.shouldAllowRequest=()=>false
+  const settings={ip:prefs.ip,linked:prefs.linked===true,mainLimit:prefs.mainLimit}
+  await checkBeforeDisplay(view.loadHTML(html.replace('__LOCAL_SETTINGS__',()=>JSON.stringify(settings))))
+  const ready=await checkBeforeDisplay(view.evaluateJavaScript("window.denonReady===true && !!document.getElementById('amount') ? 'ready' : (window.denonError || 'Экран не инициализирован')",false))
+  if(ready!=='ready')throw Error(String(ready||'Не удалось открыть круговой микшер'))
+  // The self-contained document uses a CSP. Allow its internal navigation only.
+  view.shouldAllowRequest=request=>/^about:blank(?:#.*)?$/.test(request.url||'')
   let closed=false
   const done=view.present(false).then(()=>{closed=true;return null})
+  await pauseNative(200)
   try{
     while(!closed){
       const encoded=await Promise.race([done,view.evaluateJavaScript('window.denonNext(completion);void 0',true)])
@@ -64,13 +81,27 @@ async function openMixer(){
       }
       if(!closed)await view.evaluateJavaScript('window.denonReply('+JSON.stringify(msg.id)+','+JSON.stringify(reply)+');void 0')
     }
-  }catch(e){if(!closed)throw e}
+  }catch(e){
+    if(!closed){
+      try{await view.evaluateJavaScript("document.body.innerText='Закройте это окно, чтобы вернуться к пульту.';void 0")}catch{}
+      try{await done}catch{}
+      throw e
+    }
+  }
 }
 try{
-  if(await configure())await openMixer()
+  if(await configure()){
+    let explanation=''
+    while(await nativeMixer(explanation)){
+      explanation=''
+      await pauseNative(400)
+      try{await openMixer()}catch(e){explanation='Круговой микшер · '+String(e.message||e)}
+      await pauseNative(400)
+    }
+  }
 }catch(e){
   const alert=new Alert()
-  alert.title='Пульт Denon'
+  alert.title='DenonMixer2 · Ошибка запуска'
   alert.message=String(e.message||e)
   alert.addAction('Закрыть')
   await alert.presentAlert()

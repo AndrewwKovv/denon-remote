@@ -72,24 +72,24 @@
       <g stroke="#62f3d2" fill="none" stroke-width="3.3"><rect x="185" y="33" width="30" height="44" rx="4"/><circle cx="200" cy="61" r="8"/><circle cx="200" cy="45" r="1.1"/></g>
     </svg>
     <h1>Микшер на iPhone</h1>
-    <p>Три зоны Denon по Wi-Fi<br>Mac можно выключить</p>
+    <p>DenonMixer2 · Три зоны по Wi-Fi<br>Пульт открывается прямо в Scriptable</p>
     <div class="actions">
-      <a class="primary launch" id="connect" href="./DenonMixer.scriptable" download="DenonMixer.scriptable"><svg class="ic" aria-hidden="true"><use href="./icons.svg#smartphone"/></svg><span>Подключить микшер</span></a>
-      <a class="minor launch" id="run" href="scriptable:///run/DenonMixer"><svg class="ic" aria-hidden="true"><use href="./icons.svg#play"/></svg><span>Уже добавили? Запустить микшер</span></a>
+      <a class="primary launch" id="connect" href="./DenonMixer2.scriptable" download="DenonMixer2.scriptable"><svg class="ic" aria-hidden="true"><use href="./icons.svg#smartphone"/></svg><span>Подключить микшер</span></a>
+      <a class="minor launch" id="run" href="scriptable:///run/DenonMixer2"><svg class="ic" aria-hidden="true"><use href="./icons.svg#play"/></svg><span>Уже добавили? Запустить микшер</span></a>
     </div>
-    <p class="mini" id="hint" role="status" aria-live="polite">При первом подключении добавьте DenonMixer в Scriptable.</p>
+    <p class="mini" id="hint" role="status" aria-live="polite">При первом подключении добавьте DenonMixer2 в Scriptable.</p>
   </section>
   <details class="panel card" id="instructions" open>
-    <summary class="setup-title">Первое подключение<svg class="ic" aria-hidden="true"><use href="./icons.svg#chevron-down"/></svg></summary>
+    <summary class="setup-title">Установка и обновление<svg class="ic" aria-hidden="true"><use href="./icons.svg#chevron-down"/></svg></summary>
     <ol>
-      <li><div><a class="option" href="https://apps.apple.com/app/id1405459188" rel="noreferrer">Установить Scriptable<svg class="ic" aria-hidden="true"><use href="./icons.svg#arrow-up-right"/></svg></a><p>Откройте приложение один раз и вернитесь в Safari.</p></div></li>
-      <li><div><strong>Подключите микшер</strong><p id="method">Нажмите «Подключить микшер». Откройте файл из загрузок Safari и выберите Scriptable через «Поделиться».</p><p>Подтвердите добавление. Оставьте имя <b>DenonMixer</b>.</p>
-      <a class="option" id="manualDownload" href="./DenonMixer.scriptable" download="DenonMixer.scriptable">Скачать файл отдельно<svg class="ic" aria-hidden="true"><use href="./icons.svg#chevron-right"/></svg></a></div></li>
+      <li><div><a class="option" href="https://apps.apple.com/app/id1405459188" rel="noreferrer">Установить Scriptable<svg class="ic" aria-hidden="true"><use href="./icons.svg#arrow-up-right"/></svg></a><p>Если приложение уже установлено, переходите к следующему шагу.</p></div></li>
+      <li><div><strong>Подключите микшер</strong><p id="method">Нажмите «Подключить микшер». Откройте файл из загрузок Safari и выберите Scriptable через «Поделиться».</p><p>Подтвердите добавление <b>DenonMixer2</b>. Старый DenonMixer можно оставить.</p>
+      <a class="option" id="manualDownload" href="./DenonMixer2.scriptable" download="DenonMixer2.scriptable">Скачать файл отдельно<svg class="ic" aria-hidden="true"><use href="./icons.svg#chevron-right"/></svg></a></div></li>
       <li><div><strong>Запустите микшер</strong><p>Вернитесь в Safari и нажмите «Запустить микшер». Подтвердите адрес Denon <b class="address" id="ip"></b> и разрешите доступ к локальной сети. Адрес указан на ресивере в меню «Сеть → Информация».</p></div></li>
     </ol>
     <details class="copy">
       <summary>Файл не открывается в Scriptable?<svg class="ic"><use href="./icons.svg#chevron-down"/></svg></summary>
-      <p>Скопируйте код и откройте новый скрипт. Вставьте код в Scriptable и назовите скрипт <b>DenonMixer</b>. Сохраните его и вернитесь к кнопке запуска.</p>
+      <p>Скопируйте код и откройте новый скрипт. Вставьте код в Scriptable и назовите скрипт <b>DenonMixer2</b>. Сохраните его и вернитесь к кнопке запуска.</p>
       <button id="copy" class="secondary" disabled>Скопировать код</button>
       <a id="newScript" class="option" href="scriptable:///add" hidden>Создать скрипт в Scriptable <svg class="ic" aria-hidden="true"><use href="./icons.svg#arrow-up-right"/></svg></a>
       <textarea id="code" aria-label="Код пульта" readonly hidden></textarea>
@@ -98,5 +98,5 @@
   </details>
   <p class="foot"><a id="mac" href="./?open">Пульт через Mac</a> · <a href="./?setup">Настройки</a> · <a href="https://github.com/AndrewwKovv/denon-remote/tree/main/iphone" rel="noreferrer">Исходный код</a></p>
 </div>
-<script type="module" src="./iphone.mjs?v=2"></script>
+<script type="module" src="./iphone.mjs?v=3"></script>
 </body></html>
